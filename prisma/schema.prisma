@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PLANNER
+  CLEANER
+}
+
+enum ShiftType {
+  HOURLY
+  PACKAGE
+}
+
+enum ShiftStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum ShiftPlacement {
+  CLEANING
+  HOLD
+}
+
+enum BlockType {
+  CLEANING
+  LUNCH
+  TRAVEL
+}
+
+enum ShiftChangeType {
+  INSERT
+  UPDATE
+  CANCEL
+  REASSIGN
+}
+
+enum RecipientType {
+  CUSTOMER
+  CLEANER
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+}
+
+enum LunchSource {
+  AUTO
+  MANUAL
+  NONE
+}
+
+enum BlockSource {
+  AUTO
+  MANUAL
+}
+
+enum VisitProfile {
+  RECURRING
+  FIRST_VISIT
+}
+
+model CleanerDayPlan {
+  id            String       @id @default(cuid())
+  cleanerId     String
+  date          DateTime
+  lunchStart    String
+  lunchEnd      String
+  lunchSource   LunchSource  @default(AUTO)
+  workDayStart  String?
+
+  @@unique([cleanerId, date])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  createdAt    DateTime @default(now())
+
+  cleaningShifts CleaningShift[]
+  sickReports    SickReport[]
+}
+
+model Customer {
+  id               String               @id @default(cuid())
+  name             String
+  address          String
+  preferredChannel NotificationChannel  @default(EMAIL)
+  contactEmail     String?
+  contactPhone     String?
+  visitProfile     VisitProfile         @default(RECURRING)
+
+  cleaningShifts CleaningShift[]
+}
+
+model TravelTime {
+  id              String @id @default(cuid())
+  fromCustomerId  String
+  toCustomerId    String
+  minutes         Int
+
+  @@unique([fromCustomerId, toCustomerId])
+}
+
+model CleaningShift {
+  id         String           @id @default(cuid())
+  customerId String?
+  cleanerId  String
+  date       DateTime
+  startTime  String
+  endTime    String
+  type       ShiftType
+  placement  ShiftPlacement   @default(CLEANING)
+  status     ShiftStatus      @default(ACTIVE)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+  cleaner  User     @relation(fields: [cleanerId], references: [id])
+
+  blocks       ScheduleBlock[]
+  shiftChanges ShiftChange[]
+}
+
+model ScheduleBlock {
+  id            String      @id @default(cuid())
+  shiftId       String?
+  cleanerId     String
+  date          DateTime
+  blockType     BlockType
+  blockSource   BlockSource @default(AUTO)
+  startTime     String
+  endTime       String
+  sortOrder     Int
+  fromCustomerId String?
+  toCustomerId   String?
+
+  shift CleaningShift? @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@index([cleanerId, date])
+}
+
+model ShiftChange {
+  id                 String          @id @default(cuid())
+  shiftId            String
+  type               ShiftChangeType
+  payload            String
+  deliveredAt        DateTime?
+  customerNotifiedAt DateTime?
+  cleanerNotifiedAt  DateTime?
+  createdAt          DateTime        @default(now())
+
+  shift         CleaningShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+}
+
+model Notification {
+  id             String              @id @default(cuid())
+  shiftChangeId  String
+  recipientType  RecipientType
+  channel        NotificationChannel
+  body           String
+  status         NotificationStatus  @default(SENT)
+  previewToken   String              @unique @default(cuid())
+  acknowledgedAt DateTime?
+  createdAt      DateTime            @default(now())
+
+  shiftChange ShiftChange @relation(fields: [shiftChangeId], references: [id], onDelete: Cascade)
+}
+
+model SickReport {
+  id        String   @id @default(cuid())
+  cleanerId String
+  date      DateTime
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  cleaner User @relation(fields: [cleanerId], references: [id])
+}
